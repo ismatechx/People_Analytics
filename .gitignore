@@ -1,6 +1,9 @@
 # LibreOffice / Office lock files
 .~lock.*#
 
+# Source deck (kept locally, not tracked)
+*.pptx
+
 # OS junk
 .DS_Store
 Thumbs.db

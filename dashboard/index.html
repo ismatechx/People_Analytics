@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>People Analytics v2.0</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="data.js"></script>
+<style>
+  body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+  .num-tabular { font-variant-numeric: tabular-nums; }
+  .matrix-table th, .matrix-table td { border-bottom: 1px solid #e2e8f0; }
+  .matrix-table th { background: #f8fafc; }
+  .funnel-bar { transition: all 300ms ease; }
+  ::-webkit-scrollbar { height: 8px; width: 8px; }
+  ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+</style>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: {
+      brand: { 50:'#eef2ff', 500:'#6366f1', 600:'#4f46e5', 700:'#4338ca' },
+    }}}
+  }
+</script>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+<!-- HEADER -->
+<header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+  <div class="max-w-[1600px] mx-auto px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-indigo-600 to-indigo-700 flex items-center justify-center text-white font-bold">TC</div>
+      <div>
+        <h1 class="text-lg font-semibold leading-none">People Analytics <span class="text-xs font-normal text-slate-500 ml-1">v2.0</span></h1>
+        <p class="text-xs text-slate-500 mt-0.5">Finance &amp; Human Resources · As-of <span id="asOfDate">—</span></p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="relative">
+        <button id="exportBtn" class="text-sm px-3 py-1.5 border border-slate-200 rounded-md hover:bg-slate-50">Export ↓</button>
+        <div id="exportMenu" class="hidden absolute right-0 mt-1 w-56 bg-white border border-slate-200 rounded-md shadow-lg z-40 text-sm overflow-hidden">
+          <button data-export="employees" class="export-item w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100">Employees (CSV)<span class="block text-[10px] text-slate-400">filtered list</span></button>
+          <button data-export="costpl"    class="export-item w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100">Cost P&amp;L (CSV)</button>
+          <button data-export="trend"     class="export-item w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100">Monthly Trend (CSV)</button>
+          <button data-export="print"     class="export-item w-full text-left px-3 py-2 hover:bg-slate-50">Print / Save as PDF</button>
+        </div>
+      </div>
+      <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-semibold text-slate-600">IS</div>
+    </div>
+  </div>
+  <!-- TAB NAV (below title) -->
+  <div class="max-w-[1600px] mx-auto px-6 pb-3">
+    <nav class="inline-flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+      <button data-tab="exec"   class="tab-btn px-4 py-1.5 text-sm font-medium rounded-md transition">Executive Summary</button>
+      <button data-tab="effort" class="tab-btn px-4 py-1.5 text-sm font-medium rounded-md transition">Effort View</button>
+      <button data-tab="cost"   class="tab-btn px-4 py-1.5 text-sm font-medium rounded-md transition">Cost View</button>
+    </nav>
+  </div>
+  <!-- SLICER BAR -->
+  <div class="max-w-[1600px] mx-auto px-6 py-2.5 flex flex-wrap items-center gap-2 border-t border-slate-100 bg-slate-50/50">
+    <span class="text-xs text-slate-500 mr-1">Filters:</span>
+    <input id="fSearch" type="search" placeholder="Search employees…" class="slicer w-56" title="Search name, ID, skill, project, client" />
+    <select id="fDept"     class="slicer"><option value="">All Departments</option></select>
+    <select id="fProj"     class="slicer"><option value="">All Projects</option></select>
+    <select id="fProjType" class="slicer"><option value="">All Project Types</option></select>
+    <select id="fLoc"      class="slicer"><option value="">All Locations</option></select>
+    <select id="fCat"      class="slicer"><option value="">All Categories</option></select>
+    <select id="fStatus"   class="slicer"><option value="">All Statuses</option></select>
+    <span class="text-[11px] text-slate-500 ml-1">Joined:</span>
+    <input id="fFrom" type="date" class="slicer" title="Joined on/after" />
+    <span class="text-[11px] text-slate-400">→</span>
+    <input id="fTo"   type="date" class="slicer" title="Joined on/before" />
+    <span id="filterBadge" class="hidden text-[10px] px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-medium">filtered · <span id="filterCount">0</span> emp</span>
+    <button id="fReset" class="ml-auto text-xs text-slate-500 hover:text-slate-900">Reset</button>
+  </div>
+</header>
+
+<main class="max-w-[1600px] mx-auto px-6 py-6">
+
+  <!-- ================== EXECUTIVE SUMMARY ================== -->
+  <section id="page-exec" class="page space-y-6">
+    <div id="kpiStrip" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card lg:col-span-1">
+        <div class="card-head">
+          <h3>Resource Pyramid Funnel</h3>
+          <span class="text-xs text-slate-400">% of total headcount</span>
+        </div>
+        <div id="funnel" class="space-y-3 mt-4"></div>
+      </div>
+      <div class="card lg:col-span-2">
+        <div class="card-head">
+          <h3>Headcount Utilization vs Cost Utilization</h3>
+          <span class="text-xs text-slate-400">13-month trend · dual axis</span>
+        </div>
+        <div class="h-72"><canvas id="trendDual"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card lg:col-span-2">
+        <div class="card-head">
+          <h3>Pyramid Mix Over Time</h3>
+          <span class="text-xs text-slate-400">100% stacked · monthly composition</span>
+        </div>
+        <div class="h-72"><canvas id="mixStacked"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>Insights &amp; Alerts</h3>
+          <span class="text-xs text-slate-400">auto-generated</span>
+        </div>
+        <ul id="insights" class="space-y-2.5 mt-3 text-sm"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================== EFFORT VIEW ================== -->
+  <section id="page-effort" class="page hidden space-y-6">
+    <div class="card">
+      <div class="card-head">
+        <h3>A1 · Allocation Category Drill-Down</h3>
+        <span class="text-xs text-slate-400">5-stage funnel · plan vs actual</span>
+      </div>
+      <div class="overflow-x-auto mt-3">
+        <table id="allocMatrix" class="matrix-table w-full text-xs num-tabular"></table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>A2 · Cost &amp; Headcount Utilization</h3>
+        <span class="text-xs text-slate-400">headcount + QTD financials</span>
+      </div>
+      <div class="overflow-x-auto mt-3">
+        <table id="costHcMatrix" class="matrix-table w-full text-xs num-tabular"></table>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card">
+        <div class="card-head flex items-center justify-between">
+          <div>
+            <h3>A3 · Headcount Distribution</h3>
+            <span class="text-xs text-slate-400">total active employees</span>
+          </div>
+          <div class="flex gap-1 bg-slate-100 rounded-md p-0.5 text-xs">
+            <button data-dist="department" class="dist-btn px-2 py-0.5 rounded">Dept</button>
+            <button data-dist="job_level"  class="dist-btn px-2 py-0.5 rounded">JL</button>
+            <button data-dist="location"   class="dist-btn px-2 py-0.5 rounded">Location</button>
+          </div>
+        </div>
+        <div class="h-72 mt-3"><canvas id="distDonut"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>A4 · HC Utilization vs Cost Utilization</h3>
+          <span class="text-xs text-slate-400">13-month trend</span>
+        </div>
+        <div class="h-72 mt-3"><canvas id="trendDual2"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head flex items-center justify-between">
+        <div>
+          <h3>A5 · Employee-Level Drill-Down</h3>
+          <span class="text-xs text-slate-400">all categories · click row for details</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="empSearch" placeholder="Search name / ID / skill…" class="text-xs px-2 py-1 border border-slate-200 rounded-md w-64" />
+          <select id="empCatFilter" class="slicer text-xs">
+            <option value="">All Categories</option>
+            <option>Billed</option><option>Unbilled</option><option>Bench</option>
+            <option>Trainee</option><option>Management</option><option>Sales &amp; Support</option>
+          </select>
+        </div>
+      </div>
+      <div class="overflow-auto max-h-[480px] mt-3 border border-slate-200 rounded-md">
+        <table id="empTable" class="w-full text-xs num-tabular"></table>
+      </div>
+      <p class="text-[11px] text-slate-400 mt-2"><span id="empCount">—</span> employees shown</p>
+    </div>
+  </section>
+
+  <!-- ================== COST VIEW ================== -->
+  <section id="page-cost" class="page hidden space-y-6">
+    <div id="costKpiStrip" class="grid grid-cols-2 md:grid-cols-4 gap-4"></div>
+
+    <div class="card">
+      <div class="card-head">
+        <h3>P&amp;L-Aligned Monthly Cost Structure</h3>
+        <span class="text-xs text-slate-400">salary + non-salary by cost head</span>
+      </div>
+      <div class="overflow-x-auto mt-3">
+        <table id="costPlTable" class="matrix-table w-full text-xs num-tabular"></table>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="card lg:col-span-1">
+        <div class="card-head">
+          <h3>Cost Mix</h3>
+          <span class="text-xs text-slate-400">current month</span>
+        </div>
+        <div class="h-72 mt-3"><canvas id="costDonut"></canvas></div>
+      </div>
+      <div class="card lg:col-span-2">
+        <div class="card-head">
+          <h3>Cost Trend by Head</h3>
+          <span class="text-xs text-slate-400">13-month stacked</span>
+        </div>
+        <div class="h-72 mt-3"><canvas id="costStacked"></canvas></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="card">
+        <div class="card-head">
+          <h3>Plan vs Actual — Variance Waterfall</h3>
+          <span class="text-xs text-slate-400">current month, $ thousands</span>
+        </div>
+        <div class="h-72 mt-3"><canvas id="varianceBar"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h3>Cost % of Revenue · Dept × Month</h3>
+          <span class="text-xs text-slate-400">heatmap</span>
+        </div>
+        <div id="heatmap" class="mt-3 overflow-x-auto"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="max-w-[1600px] mx-auto px-6 py-6 text-[11px] text-slate-400 flex justify-between">
+  <span>People Analytics v2.0 · prototype · synthetic data</span>
+  <span>Data sources: Zoho People, Zoho Books, Zoho CRM, QuickBooks · refreshed weekly</span>
+</footer>
+
+<style>
+  .card { background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px; box-shadow: 0 1px 2px rgba(0,0,0,0.02); }
+  .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .card-head h3 { font-size: 13px; font-weight: 600; color: #0f172a; letter-spacing: -0.01em; }
+  .slicer { font-size: 12px; padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 6px; background: white; color: #334155; }
+  .slicer:hover { border-color: #cbd5e1; }
+  .tab-btn { color: #475569; }
+  .tab-btn.active { background: white; color: #4f46e5; box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+  .dist-btn { color: #64748b; }
+  .dist-btn.active { background: white; color: #0f172a; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+  .matrix-table th { font-weight: 600; font-size: 11px; color: #475569; text-align: right; padding: 8px 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .matrix-table th:first-child, .matrix-table td:first-child { text-align: left; }
+  .matrix-table td { padding: 8px 10px; text-align: right; color: #1e293b; }
+  .matrix-table tr.row-group td { font-weight: 600; background: #f1f5f9; }
+  .matrix-table tr.row-total td { font-weight: 700; background: #f8fafc; border-top: 2px solid #cbd5e1; }
+  .delta-up   { color: #059669; }
+  .delta-down { color: #dc2626; }
+  .delta-flat { color: #94a3b8; }
+</style>
+
+<script>
+// ============================================================
+// People Analytics — render layer
+// ============================================================
+const D = window.DASHBOARD_DATA;
+
+// ---------- global filter state ----------
+const PROJECT_TYPE_MAP = Object.fromEntries((D.projects || []).map(p => [p.name, p.type]));
+const FILTERS = { search:'', dept:'', proj:'', projType:'', loc:'', cat:'', status:'', from:'', to:'' };
+function filtersActive() { return Object.values(FILTERS).some(v => v !== ''); }
+function empSearchHaystack(e) {
+  return (e.emp_id + ' ' + e.first_name + ' ' + e.last_name + ' ' +
+          (e.skills || []).join(' ') + ' ' +
+          (e.project_name || '') + ' ' + (e.client || '') + ' ' +
+          (e.location || '') + ' ' + (e.department || '') + ' ' +
+          (e.category || '')).toLowerCase();
+}
+function getEmployees() {
+  if (!filtersActive()) return D.employees;
+  const q = FILTERS.search.trim().toLowerCase();
+  return D.employees.filter(e => {
+    if (FILTERS.dept     && e.department   !== FILTERS.dept)               return false;
+    if (FILTERS.proj     && e.project_name !== FILTERS.proj)               return false;
+    if (FILTERS.projType && PROJECT_TYPE_MAP[e.project_name] !== FILTERS.projType) return false;
+    if (FILTERS.loc      && e.location     !== FILTERS.loc)                return false;
+    if (FILTERS.cat      && e.category     !== FILTERS.cat)                return false;
+    if (FILTERS.status   && e.status       !== FILTERS.status)             return false;
+    if (FILTERS.from     && (!e.doj || e.doj < FILTERS.from))              return false;
+    if (FILTERS.to       && (!e.doj || e.doj > FILTERS.to))                return false;
+    if (q && !empSearchHaystack(e).includes(q))                            return false;
+    return true;
+  });
+}
+
+const FMT = {
+  int:   v => Number(v).toLocaleString('en-US'),
+  pct:   v => (v * 100).toFixed(1) + '%',
+  pp:    v => (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + ' pp',
+  money: v => '$' + Math.round(v / 1000).toLocaleString('en-US') + 'k',
+  moneyFull: v => '$' + Math.round(v).toLocaleString('en-US'),
+};
+const COLORS = {
+  billed:    '#059669',
+  unbilled:  '#f59e0b',
+  bench:     '#ef4444',
+  mgmt:      '#8b5cf6',
+  support:   '#3b82f6',
+  trainee:   '#06b6d4',
+  delivery:  '#4f46e5',
+  sm:        '#f97316',
+  ga:        '#64748b',
+  rd:        '#a855f7',
+  travel:    '#0ea5e9',
+};
+
+// ---------- header ----------
+document.getElementById('asOfDate').textContent =
+  new Date(D.as_of_date).toLocaleDateString('en-US', { year:'numeric', month:'short', day:'numeric' });
+
+// ---------- tab nav ----------
+function showTab(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.add('hidden'));
+  document.getElementById('page-' + name).classList.remove('hidden');
+  document.querySelectorAll('.tab-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.tab === name));
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+}
+document.querySelectorAll('.tab-btn').forEach(b =>
+  b.addEventListener('click', () => showTab(b.dataset.tab)));
+const initial = (location.hash || '#exec').slice(1);
+showTab(['exec','effort','cost'].includes(initial) ? initial : 'exec');
+
+// ============================================================
+// EXECUTIVE SUMMARY
+// ============================================================
+function renderKpiStrip() {
+  const emps = getEmployees();
+  const fActive = filtersActive();
+  const hc = fActive ? emps.length : D.kpis.headcount;
+  const benchPct = fActive
+    ? (emps.length ? emps.filter(e => e.category === 'Bench').length / emps.length : 0)
+    : D.kpis.bench_pct;
+  const cards = [
+    { label: 'Total Headcount',  value: FMT.int(hc),
+      delta: D.deltas.headcount_pp, dfmt: 'pct', sub: fActive ? 'filtered employees' : 'active employees' },
+    { label: 'HC Utilization',   value: FMT.pct(D.kpis.hc_util),
+      delta: D.deltas.hc_util_pp, dfmt: 'pp',
+      sub: 'productive / total' },
+    { label: 'Cost Utilization', value: FMT.pct(D.kpis.cost_util),
+      delta: D.deltas.cost_util_pp, dfmt: 'pp',
+      sub: 'revenue / cost' },
+    { label: 'EBITDA Margin',    value: FMT.pct(D.kpis.ebitda_pct),
+      delta: 0.005, dfmt: 'pp', sub: 'monthly run-rate' },
+    { label: 'Bench %',          value: FMT.pct(benchPct),
+      delta: D.deltas.bench_pp, dfmt: 'pp',
+      sub: 'of total HC',  inverse: true },
+  ];
+  const el = document.getElementById('kpiStrip');
+  el.innerHTML = cards.map(c => {
+    const dv = c.dfmt === 'pp' ? FMT.pp(c.delta) : FMT.pct(c.delta);
+    const positive = c.inverse ? c.delta < 0 : c.delta > 0;
+    const cls = c.delta === 0 ? 'delta-flat' :
+                positive ? 'delta-up' : 'delta-down';
+    const arrow = c.delta === 0 ? '→' : (c.delta > 0 ? '↑' : '↓');
+    return `<div class="card">
+      <p class="text-[11px] uppercase tracking-wider text-slate-500">${c.label}</p>
+      <p class="text-2xl font-bold mt-1 num-tabular">${c.value}</p>
+      <p class="text-xs mt-1 ${cls} num-tabular">${arrow} ${dv} <span class="text-slate-400">MoM</span></p>
+      <p class="text-[10px] text-slate-400 mt-1">${c.sub}</p>
+    </div>`;
+  }).join('');
+}
+
+function computeFunnel() {
+  if (!filtersActive()) return D.funnel;
+  const emps = getEmployees();
+  const total = emps.length || 1;
+  const stages = [
+    { stage: 'All Employees',      count: emps.length },
+    { stage: 'Delivery Employees', count: emps.filter(e => ['Delivery','Management','Bench','Trainee'].includes(e.department)).length },
+    { stage: 'Account Allocated',  count: emps.filter(e => ['Billed','Unbilled'].includes(e.category)).length },
+    { stage: 'Productive',         count: emps.filter(e => ['Billed','Unbilled'].includes(e.category) && e.status === 'Active').length },
+    { stage: 'Billed in Accounts', count: emps.filter(e => e.category === 'Billed').length },
+  ];
+  return stages.map(s => ({ ...s, pct: s.count / total }));
+}
+
+function renderFunnel() {
+  const el = document.getElementById('funnel');
+  const colors = ['#1e293b', '#334155', '#4f46e5', '#6366f1', '#059669'];
+  el.innerHTML = computeFunnel().map((f, i) => {
+    const width = (f.pct * 100).toFixed(0);
+    return `<div>
+      <div class="flex items-baseline justify-between text-xs mb-1">
+        <span class="text-slate-600 font-medium">${f.stage}</span>
+        <span class="num-tabular text-slate-900 font-semibold">${FMT.int(f.count)} <span class="text-slate-400 font-normal">(${FMT.pct(f.pct)})</span></span>
+      </div>
+      <div class="h-7 rounded-md bg-slate-100 overflow-hidden">
+        <div class="funnel-bar h-full rounded-md flex items-center justify-end px-2 text-white text-[11px] font-medium"
+             style="width:${width}%; background:${colors[i]}">${width}%</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderTrendDual(canvasId) {
+  const ctx = document.getElementById(canvasId);
+  if (!ctx) return;
+  new Chart(ctx, {
+    data: {
+      labels: D.monthly_trend.map(m => m.period),
+      datasets: [
+        { type: 'bar', label: 'Headcount', data: D.monthly_trend.map(m => m.hc),
+          backgroundColor: '#e0e7ff', yAxisID: 'y1', order: 3 },
+        { type: 'line', label: 'HC Utilization %',
+          data: D.monthly_trend.map(m => m.hc_util * 100),
+          borderColor: COLORS.delivery, backgroundColor: COLORS.delivery,
+          tension: 0.3, yAxisID: 'y', borderWidth: 2, pointRadius: 3, order: 1 },
+        { type: 'line', label: 'Cost Utilization %',
+          data: D.monthly_trend.map(m => m.cost_util * 100),
+          borderColor: COLORS.billed, backgroundColor: COLORS.billed,
+          tension: 0.3, yAxisID: 'y', borderWidth: 2, pointRadius: 3, order: 2 },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+      scales: {
+        y:  { position: 'left',  beginAtZero: true, max: 100,
+              ticks: { callback: v => v + '%', font: { size: 11 } },
+              grid:  { color: '#f1f5f9' } },
+        y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false },
+              ticks: { font: { size: 11 } } },
+        x:  { grid: { display: false }, ticks: { font: { size: 11 } } },
+      },
+    },
+  });
+}
+
+function renderMixStacked() {
+  const ctx = document.getElementById('mixStacked');
+  const buckets = [
+    { key: 'sales_support', label: 'Sales & Support', color: COLORS.support },
+    { key: 'bench',         label: 'Bench',           color: COLORS.bench },
+    { key: 'dh_ph_nbl_buf', label: 'DH/PH/NBL/Buffer',color: COLORS.mgmt },
+    { key: 'unbilled',      label: 'Unbilled',        color: COLORS.unbilled },
+    { key: 'billed',        label: 'Billed',          color: COLORS.billed },
+  ];
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: D.monthly_trend.map(m => m.period),
+      datasets: buckets.map(b => ({
+        label: b.label,
+        data: D.monthly_trend.map(m => Math.round(m[b.key] * 100)),
+        backgroundColor: b.color,
+      })),
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+                 tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}%` } } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
+        y: { stacked: true, max: 100, ticks: { callback: v => v + '%', font: { size: 11 } },
+             grid: { color: '#f1f5f9' } },
+      },
+    },
+  });
+}
+
+function renderInsights() {
+  const tone = { danger: 'border-red-500 bg-red-50', warning: 'border-amber-500 bg-amber-50',
+                 info:   'border-sky-500 bg-sky-50' };
+  const icon = { danger: '⚠', warning: '!', info: 'i' };
+  const el = document.getElementById('insights');
+  el.innerHTML = D.insights.map(i =>
+    `<li class="border-l-4 px-3 py-2 rounded-r ${tone[i.kind]}">
+       <span class="font-bold mr-1.5">${icon[i.kind]}</span>${i.text}
+     </li>`).join('');
+}
+
+// ============================================================
+// EFFORT VIEW
+// ============================================================
+function renderMatrix(tableId, matrix) {
+  const tbl = document.getElementById(tableId);
+  const head = '<thead><tr><th></th>' +
+    matrix.stages.map(s => `<th>${s}</th>`).join('') + '</tr></thead>';
+  const body = '<tbody>' + matrix.rows.map(r => {
+    const cells = r.values.map(v => {
+      const txt = FMT[r.fmt] ? FMT[r.fmt](v) : v;
+      let cls = '';
+      if (r.fmt === 'pp') {
+        cls = v > 0.001 ? 'delta-up' : v < -0.001 ? 'delta-down' : 'delta-flat';
+      }
+      return `<td class="${cls}">${txt}</td>`;
+    }).join('');
+    return `<tr><td class="text-slate-600 font-medium">${r.label}</td>${cells}</tr>`;
+  }).join('') + '</tbody>';
+  tbl.innerHTML = head + body;
+}
+
+let distState = { key: 'department', chart: null };
+function distData(key) {
+  if (!filtersActive()) return D.distributions[key];
+  const emps = getEmployees();
+  const field = key === 'job_level' ? 'job_level' : key;
+  const counts = {};
+  for (const e of emps) counts[e[field]] = (counts[e[field]] || 0) + 1;
+  return Object.entries(counts)
+    .map(([label, value]) => ({ label, value }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+function drawDistDonut() {
+  const data = distData(distState.key);
+  const labels = data.map(d => d.label);
+  const values = data.map(d => d.value);
+  const palette = ['#4f46e5','#059669','#f59e0b','#ef4444','#8b5cf6','#3b82f6',
+                   '#06b6d4','#f97316','#a855f7','#0ea5e9','#84cc16','#ec4899',
+                   '#14b8a6','#6366f1'];
+  const ds = { data: values, backgroundColor: labels.map((_, i) => palette[i % palette.length]),
+               borderWidth: 0 };
+  if (distState.chart) {
+    distState.chart.data.labels = labels;
+    distState.chart.data.datasets = [ds];
+    distState.chart.update();
+    return;
+  }
+  distState.chart = new Chart(document.getElementById('distDonut'), {
+    type: 'doughnut',
+    data: { labels, datasets: [ds] },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '60%',
+      plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 } } } },
+    },
+  });
+}
+function renderDistDonut(initial = 'department') {
+  distState.key = initial;
+  document.querySelectorAll('.dist-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.dist-btn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      distState.key = b.dataset.dist;
+      drawDistDonut();
+    });
+    if (b.dataset.dist === initial) b.classList.add('active');
+  });
+  drawDistDonut();
+}
+
+let empTableRedraw = () => {};
+function renderEmpTable() {
+  const tbl = document.getElementById('empTable');
+  const search = document.getElementById('empSearch');
+  const catFilter = document.getElementById('empCatFilter');
+  const cnt = document.getElementById('empCount');
+
+  const headers = ['Emp ID', 'Name', 'DOJ', 'JL', 'Location', 'Category',
+                   'Rating', 'Skills', 'Days Bench', 'Project / Client',
+                   'PPC ($)', 'DH/PH Commit'];
+  const head = '<thead class="sticky top-0 bg-slate-50 z-10"><tr>' +
+    headers.map(h => `<th class="px-2 py-2 text-left text-[10px] uppercase tracking-wider text-slate-500 font-semibold border-b border-slate-200">${h}</th>`).join('') +
+    '</tr></thead>';
+
+  function draw() {
+    const q = search.value.toLowerCase();
+    const c = catFilter.value;
+    const rows = getEmployees().filter(e => {
+      if (c && e.category !== c) return false;
+      if (!q) return true;
+      return (e.emp_id + ' ' + e.first_name + ' ' + e.last_name + ' ' +
+              e.skills.join(' ')).toLowerCase().includes(q);
+    });
+    cnt.textContent = FMT.int(rows.length);
+    const body = '<tbody>' + rows.slice(0, 250).map(e => {
+      const bench = e.days_in_bench;
+      const benchCls = bench > 90 ? 'bg-red-100 text-red-700 font-semibold' :
+                       bench > 60 ? 'bg-amber-100 text-amber-700' :
+                       bench > 30 ? 'bg-amber-50 text-amber-600' : '';
+      const catColor = { 'Billed':'bg-emerald-100 text-emerald-700',
+                         'Unbilled':'bg-amber-100 text-amber-700',
+                         'Bench':'bg-red-100 text-red-700',
+                         'Trainee':'bg-cyan-100 text-cyan-700',
+                         'Management':'bg-violet-100 text-violet-700',
+                         'Sales & Support':'bg-blue-100 text-blue-700',
+                         'Long Leave':'bg-slate-200 text-slate-700' }[e.category] || '';
+      return `<tr class="hover:bg-slate-50 border-b border-slate-100">
+        <td class="px-2 py-1.5 text-slate-500">${e.emp_id}</td>
+        <td class="px-2 py-1.5 font-medium">${e.first_name} ${e.last_name}</td>
+        <td class="px-2 py-1.5 text-slate-500">${e.doj}</td>
+        <td class="px-2 py-1.5">${e.job_level}</td>
+        <td class="px-2 py-1.5 text-slate-600">${e.location}</td>
+        <td class="px-2 py-1.5"><span class="px-1.5 py-0.5 rounded text-[10px] ${catColor}">${e.category}</span></td>
+        <td class="px-2 py-1.5 text-slate-600">${e.rating_2024}</td>
+        <td class="px-2 py-1.5 text-[10px] text-slate-500">${e.skills.slice(0,3).join(', ')}</td>
+        <td class="px-2 py-1.5 text-center"><span class="px-1.5 py-0.5 rounded ${benchCls}">${bench || '—'}</span></td>
+        <td class="px-2 py-1.5 text-slate-600">${e.project_name}<br><span class="text-[10px] text-slate-400">${e.client}</span></td>
+        <td class="px-2 py-1.5 num-tabular">${FMT.moneyFull(e.ppc)}</td>
+        <td class="px-2 py-1.5 text-[10px] text-slate-600">${e.dh_ph_commit || '—'}</td>
+      </tr>`;
+    }).join('') + '</tbody>';
+    tbl.innerHTML = head + body;
+  }
+  search.addEventListener('input', draw);
+  catFilter.addEventListener('change', draw);
+  empTableRedraw = draw;
+  draw();
+}
+
+// ============================================================
+// COST VIEW
+// ============================================================
+function renderCostKpiStrip() {
+  const t = D.cost_pl.totals;
+  const cards = [
+    { label: 'Monthly Revenue', value: FMT.moneyFull(t.revenue), sub: 'current month run-rate' },
+    { label: 'Monthly Cost',    value: FMT.moneyFull(t.total),
+      sub: `Sal ${FMT.moneyFull(t.salary)} · Non-Sal ${FMT.moneyFull(t.non_salary)}` },
+    { label: 'EBITDA',          value: FMT.moneyFull(t.ebitda),
+      sub: FMT.pct(t.ebitda_pct) + ' margin' },
+    { label: 'Cost per Billed FTE', value: FMT.moneyFull(t.total / D.funnel[4].count),
+      sub: D.funnel[4].count + ' billed FTEs' },
+  ];
+  document.getElementById('costKpiStrip').innerHTML = cards.map(c =>
+    `<div class="card">
+       <p class="text-[11px] uppercase tracking-wider text-slate-500">${c.label}</p>
+       <p class="text-2xl font-bold mt-1 num-tabular">${c.value}</p>
+       <p class="text-[11px] text-slate-400 mt-1">${c.sub}</p>
+     </div>`).join('');
+}
+
+function renderCostPlTable() {
+  const tbl = document.getElementById('costPlTable');
+  const headers = ['Cost Head', 'Sub-Head', 'Salary $', 'Non-Salary $',
+                   'Total $', '% of Revenue'];
+  const rev = D.cost_pl.totals.revenue;
+  const head = '<thead><tr>' +
+    headers.map(h => `<th>${h}</th>`).join('') + '</tr></thead>';
+
+  const grouped = {};
+  for (const l of D.cost_pl.lines) {
+    (grouped[l.group] ||= []).push(l);
+  }
+  const rows = [];
+  for (const [group, lines] of Object.entries(grouped)) {
+    let gSal = 0, gNon = 0;
+    for (const l of lines) { gSal += l.salary; gNon += l.non_salary; }
+    rows.push(`<tr class="row-group">
+      <td>${group}</td><td></td>
+      <td>${FMT.moneyFull(gSal)}</td>
+      <td>${FMT.moneyFull(gNon)}</td>
+      <td>${FMT.moneyFull(gSal + gNon)}</td>
+      <td>${FMT.pct((gSal + gNon) / rev)}</td></tr>`);
+    for (const l of lines) {
+      rows.push(`<tr>
+        <td></td><td class="text-slate-600">${l.sub}</td>
+        <td>${FMT.moneyFull(l.salary)}</td>
+        <td>${FMT.moneyFull(l.non_salary)}</td>
+        <td>${FMT.moneyFull(l.salary + l.non_salary)}</td>
+        <td class="text-slate-500">${FMT.pct((l.salary + l.non_salary) / rev)}</td></tr>`);
+    }
+  }
+  const t = D.cost_pl.totals;
+  rows.push(`<tr class="row-total">
+    <td>TOTAL COST</td><td></td>
+    <td>${FMT.moneyFull(t.salary)}</td>
+    <td>${FMT.moneyFull(t.non_salary)}</td>
+    <td>${FMT.moneyFull(t.total)}</td>
+    <td>${FMT.pct(t.total / rev)}</td></tr>`);
+  rows.push(`<tr class="row-total" style="background:#ecfdf5">
+    <td>EBITDA</td><td></td>
+    <td colspan="2" class="text-slate-400">revenue − total cost</td>
+    <td class="text-emerald-700">${FMT.moneyFull(t.ebitda)}</td>
+    <td class="text-emerald-700">${FMT.pct(t.ebitda_pct)}</td></tr>`);
+  tbl.innerHTML = head + '<tbody>' + rows.join('') + '</tbody>';
+}
+
+function renderCostDonut() {
+  const t = D.cost_pl.totals;
+  const groups = {};
+  for (const l of D.cost_pl.lines) {
+    groups[l.group] = (groups[l.group] || 0) + l.salary + l.non_salary;
+  }
+  const labels = Object.keys(groups);
+  const values = Object.values(groups);
+  new Chart(document.getElementById('costDonut'), {
+    type: 'doughnut',
+    data: { labels, datasets: [{
+      data: values,
+      backgroundColor: [COLORS.delivery, COLORS.sm, COLORS.ga, COLORS.rd, COLORS.travel],
+      borderWidth: 0,
+    }] },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '62%',
+      plugins: { legend: { position: 'right', labels: { boxWidth: 10, font: { size: 11 } } },
+                 tooltip: { callbacks: { label: c => `${c.label}: ${FMT.moneyFull(c.parsed)} (${(c.parsed/t.total*100).toFixed(1)}%)` } } },
+    },
+  });
+}
+
+function renderCostStacked() {
+  const periods = D.cost_trend.map(m => m.period);
+  const dataset = (key, label, color) => ({
+    label, data: D.cost_trend.map(m => Math.round(m[key] / 1000)),
+    backgroundColor: color,
+  });
+  new Chart(document.getElementById('costStacked'), {
+    type: 'bar',
+    data: { labels: periods, datasets: [
+      dataset('delivery', 'Delivery', COLORS.delivery),
+      dataset('sm',       'S&M',       COLORS.sm),
+      dataset('ga',       'G&A',       COLORS.ga),
+      dataset('rd',       'R&D',       COLORS.rd),
+      dataset('travel',   'Travel',    COLORS.travel),
+    ]},
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } },
+                 tooltip: { callbacks: { label: c => `${c.dataset.label}: $${c.parsed.y}k` } } },
+      scales: {
+        x: { stacked: true, grid: { display: false }, ticks: { font: { size: 11 } } },
+        y: { stacked: true, ticks: { callback: v => '$' + v + 'k', font: { size: 11 } },
+             grid: { color: '#f1f5f9' } },
+      },
+    },
+  });
+}
+
+function renderVarianceBar() {
+  const cur = D.cost_trend[D.cost_trend.length - 1];
+  const plan = { delivery: cur.delivery * 0.95, sm: cur.sm * 1.05,
+                 ga: cur.ga * 1.02, rd: cur.rd * 0.95, travel: cur.travel * 0.90 };
+  const items = ['delivery','sm','ga','rd','travel'];
+  const labels = ['Delivery','S&M','G&A','R&D','Travel'];
+  const variance = items.map(k => (cur[k] - plan[k]) / 1000);
+  new Chart(document.getElementById('varianceBar'), {
+    type: 'bar',
+    data: { labels, datasets: [{
+      label: 'Variance vs Plan ($k)',
+      data: variance,
+      backgroundColor: variance.map(v => v > 0 ? '#fca5a5' : '#86efac'),
+      borderColor:     variance.map(v => v > 0 ? '#dc2626' : '#059669'),
+      borderWidth: 1.5,
+    }]},
+    options: {
+      responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+      plugins: { legend: { display: false },
+                 tooltip: { callbacks: { label: c => `${c.parsed.x > 0 ? 'Over' : 'Under'} plan: $${Math.abs(c.parsed.x).toFixed(0)}k` } } },
+      scales: {
+        x: { grid: { color: '#f1f5f9' }, ticks: { callback: v => '$' + v + 'k', font: { size: 11 } } },
+        y: { grid: { display: false }, ticks: { font: { size: 11 } } },
+      },
+    },
+  });
+}
+
+function renderHeatmap() {
+  const el = document.getElementById('heatmap');
+  const months = D.monthly_trend.map(m => m.period);
+  const rows = D.dept_heatmap;
+  const all = rows.flatMap(r => r.values);
+  const min = Math.min(...all), max = Math.max(...all);
+  function color(v) {
+    const t = (v - min) / (max - min);
+    const r = Math.round(255 - t * 100);
+    const g = Math.round(255 - t * 220);
+    const b = Math.round(255 - t * 220);
+    return `rgb(${r},${g},${b})`;
+  }
+  let html = '<table class="text-[11px] num-tabular"><thead><tr>' +
+    '<th class="px-2 py-1 text-left text-slate-500"></th>' +
+    months.map(m => `<th class="px-2 py-1 text-slate-500 text-xs">${m}</th>`).join('') +
+    '</tr></thead><tbody>';
+  for (const r of rows) {
+    html += `<tr><td class="px-2 py-1 font-medium text-slate-700">${r.dept}</td>` +
+      r.values.map(v => `<td class="px-2 py-1 text-center" style="background:${color(v)};color:#0f172a">${(v*100).toFixed(1)}%</td>`).join('') +
+      '</tr>';
+  }
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+// ============================================================
+// filter UI wiring
+// ============================================================
+function populateFilters() {
+  const uniq = (key) => [...new Set(D.employees.map(e => e[key]).filter(Boolean))].sort();
+  const fill = (id, values) => {
+    const el = document.getElementById(id);
+    for (const v of values) {
+      const o = document.createElement('option');
+      o.value = v; o.textContent = v;
+      el.appendChild(o);
+    }
+  };
+  fill('fDept',     uniq('department'));
+  fill('fProj',     uniq('project_name'));
+  fill('fProjType', [...new Set(Object.values(PROJECT_TYPE_MAP).filter(Boolean))].sort());
+  fill('fLoc',      uniq('location'));
+  fill('fCat',      uniq('category'));
+  fill('fStatus',   uniq('status'));
+
+  const dojs = D.employees.map(e => e.doj).filter(Boolean).sort();
+  if (dojs.length) {
+    const min = dojs[0], max = dojs[dojs.length - 1];
+    const from = document.getElementById('fFrom');
+    const to   = document.getElementById('fTo');
+    from.min = min; from.max = max;
+    to.min   = min; to.max   = max;
+  }
+}
+
+function onFiltersChanged() {
+  const badge = document.getElementById('filterBadge');
+  const count = document.getElementById('filterCount');
+  if (filtersActive()) {
+    badge.classList.remove('hidden');
+    count.textContent = FMT.int(getEmployees().length);
+  } else {
+    badge.classList.add('hidden');
+  }
+  renderKpiStrip();
+  renderFunnel();
+  drawDistDonut();
+  empTableRedraw();
+}
+
+function wireFilters() {
+  const map = { fSearch:'search', fDept:'dept', fProj:'proj', fProjType:'projType',
+                fLoc:'loc', fCat:'cat', fStatus:'status',
+                fFrom:'from', fTo:'to' };
+  for (const [id, key] of Object.entries(map)) {
+    const el = document.getElementById(id);
+    const evt = el.tagName === 'INPUT' && el.type === 'search' ? 'input' : 'change';
+    el.addEventListener(evt, e => {
+      FILTERS[key] = e.target.value;
+      onFiltersChanged();
+    });
+  }
+  document.getElementById('fReset').addEventListener('click', () => {
+    for (const k of Object.keys(FILTERS)) FILTERS[k] = '';
+    for (const id of Object.keys(map)) document.getElementById(id).value = '';
+    onFiltersChanged();
+  });
+}
+
+// ============================================================
+// export
+// ============================================================
+function csvEscape(v) {
+  if (v == null) return '';
+  const s = String(v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function toCsv(rows, headers) {
+  const head = headers.map(csvEscape).join(',');
+  const body = rows.map(r => headers.map(h => csvEscape(r[h])).join(',')).join('\n');
+  return head + '\n' + body;
+}
+function downloadCsv(name, csv) {
+  const stamp = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${name}_${stamp}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+}
+function exportEmployees() {
+  const headers = ['emp_id','first_name','last_name','doj','job_level','location',
+                   'department','category','status','rating_2024','skills',
+                   'days_in_bench','ppc','bill_rate','project_name','client','dh_ph_commit'];
+  const rows = getEmployees().map(e => ({ ...e, skills: (e.skills||[]).join('; ') }));
+  downloadCsv(filtersActive() ? 'employees_filtered' : 'employees', toCsv(rows, headers));
+}
+function exportCostPl() {
+  const rev = D.cost_pl.totals.revenue;
+  const rows = D.cost_pl.lines.map(l => ({
+    group: l.group, sub: l.sub, salary: l.salary, non_salary: l.non_salary,
+    total: l.salary + l.non_salary, pct_of_revenue: ((l.salary + l.non_salary) / rev).toFixed(4),
+  }));
+  const t = D.cost_pl.totals;
+  rows.push({ group:'TOTAL COST', sub:'', salary:t.salary, non_salary:t.non_salary,
+              total:t.total, pct_of_revenue:(t.total/rev).toFixed(4) });
+  rows.push({ group:'EBITDA', sub:'', salary:'', non_salary:'',
+              total:t.ebitda, pct_of_revenue:t.ebitda_pct.toFixed(4) });
+  downloadCsv('cost_pl', toCsv(rows, ['group','sub','salary','non_salary','total','pct_of_revenue']));
+}
+function exportTrend() {
+  downloadCsv('monthly_trend', toCsv(D.monthly_trend, Object.keys(D.monthly_trend[0])));
+}
+function wireExport() {
+  const btn = document.getElementById('exportBtn');
+  const menu = document.getElementById('exportMenu');
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    menu.classList.toggle('hidden');
+  });
+  document.addEventListener('click', () => menu.classList.add('hidden'));
+  menu.addEventListener('click', e => e.stopPropagation());
+  menu.querySelectorAll('.export-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const kind = item.dataset.export;
+      menu.classList.add('hidden');
+      if      (kind === 'employees') exportEmployees();
+      else if (kind === 'costpl')    exportCostPl();
+      else if (kind === 'trend')     exportTrend();
+      else if (kind === 'print')     window.print();
+    });
+  });
+}
+
+// ============================================================
+// boot
+// ============================================================
+populateFilters();
+wireFilters();
+wireExport();
+renderKpiStrip();
+renderFunnel();
+renderTrendDual('trendDual');
+renderMixStacked();
+renderInsights();
+renderMatrix('allocMatrix',   D.allocation_matrix);
+renderMatrix('costHcMatrix',  D.cost_hc_matrix);
+renderDistDonut('department');
+renderTrendDual('trendDual2');
+renderEmpTable();
+renderCostKpiStrip();
+renderCostPlTable();
+renderCostDonut();
+renderCostStacked();
+renderVarianceBar();
+renderHeatmap();
+</script>
+</body>
+</html>

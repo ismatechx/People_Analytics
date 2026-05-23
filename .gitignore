@@ -1,8 +1,9 @@
 # LibreOffice / Office lock files
 .~lock.*#
 
-# Source deck (kept locally, not tracked)
+# Source files (kept locally, not tracked)
 *.pptx
+*.ods
 
 # OS junk
 .DS_Store
